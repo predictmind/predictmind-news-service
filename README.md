@@ -1,32 +1,61 @@
 # predictmind-news-service
 
-PredictMind **news** microservice - News and social sentiment intelligence.
+PredictMind **news** microservice — News and social sentiment intelligence (Epic E7).
 
 Part of the PredictMind platform (microservices architecture). Product and
 architecture documentation lives in the private
-[`predictmind/app`](https://github.com/predictmind/app) repository.
+[`predictmind/app`](https://github.com/predictmind/app) repository. Beginner-friendly
+walkthroughs are in [`education/`](education/README.md).
 
 ## Tech stack
 
 - NestJS + TypeScript
-- Default port: `3004` (overridable via `PORT`)
-- Routed through the API gateway under `/api/v1/news`
+- Prisma → PostgreSQL (own `news` schema)
+- Collects news from public crypto RSS feeds (`rss-parser`)
+- v1 keyword sentiment/impact analysis (the Python AI service replaces this later)
+- Default port `3004`, routed by the gateway under `/api/v1/news` and `/api/v1/sentiment`
+
+## Endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/api/v1/news?sentiment=&limit=` | List recent news (optional sentiment filter) |
+| POST | `/api/v1/news/collect` | Manually run one collection from all feeds (also runs every 30 min when `COLLECT_ENABLED=true`) |
+| GET | `/api/v1/news/sentiment/:symbol` | News-derived sentiment for a coin |
+| GET | `/api/v1/news/:symbol` | News mentioning a specific coin |
+| GET | `/api/v1/sentiment/:symbol` | Aggregated sentiment `{ bullish, bearish, neutral, confidence }` |
+| GET | `/api/v1/health` | Health check |
+
+Sentiment classes: `POSITIVE, NEGATIVE, NEUTRAL`. Impact levels: `LOW, MEDIUM, HIGH, CRITICAL`.
 
 ## Getting started
 
 ```bash
-npm install
+cp .env.example .env          # set DATABASE_URL
+npm install                   # also runs `prisma generate`
+npm run prisma:migrate        # create tables (needs Postgres)
 npm run start:dev
 ```
 
-Health check: `GET /api/v1/health`.
+Interactive API docs (Swagger UI): `http://localhost:3004/api/docs`.
 
-## Docker
+### Configuration
+
+- `NEWS_FEEDS` — comma-separated RSS URLs; blank uses built-in crypto defaults.
+- `COLLECT_ENABLED` — when `true`, a cron job collects news every 30 minutes.
+
+### Run with Docker (recommended)
+
+The whole stack runs via the compose file in
+[`predictmind-infra`](https://github.com/predictmind/predictmind-infra):
 
 ```bash
-docker build -t predictmind-news-service .
-docker run -p 3004:3004 predictmind-news-service
+docker compose up --build postgres news
 ```
+
+Inside the compose network the service reaches the database at host `postgres`.
+On a fresh database, apply the schema before first use (`prisma migrate deploy` /
+`prisma db push`).
 
 ## Quality & security
 
@@ -34,4 +63,4 @@ CI (lint + test + build), CodeQL code scanning, and Dependabot run on every push
 
 ## License
 
-Proprietary - (c) PredictMind. All rights reserved.
+Proprietary — © PredictMind. All rights reserved.
