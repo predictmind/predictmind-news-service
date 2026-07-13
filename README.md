@@ -43,6 +43,7 @@ Interactive API docs (Swagger UI): `http://localhost:3004/api/docs`.
 
 - `NEWS_FEEDS` — comma-separated RSS URLs; blank uses built-in crypto defaults.
 - `COLLECT_ENABLED` — when `true`, a cron job collects news every 30 minutes.
+- `AI_SERVICE_URL` / `AI_ANALYSIS_ENABLED` — the Python AI service used for real sentiment/impact (S7.2/S7.3). If unset or unreachable, collection falls back to the built-in v1 heuristic.
 
 ### Run with Docker (recommended)
 

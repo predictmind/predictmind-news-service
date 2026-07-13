@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { Cron, CronExpression } from "@nestjs/schedule";
 import Parser from "rss-parser";
 import { PrismaService } from "../prisma/prisma.service";
+import { AiAnalysisClient, mapAiResponse, StoredAnalysis } from "./ai-analysis.client";
 import {
   aggregateSentiment,
   classifySentiment,
@@ -24,6 +25,8 @@ export interface CollectSummary {
   feeds: number;
   fetched: number;
   stored: number;
+  analyzedByAi: number;
+  analyzedByFallback: number;
 }
 
 @Injectable()
@@ -34,6 +37,7 @@ export class CollectorService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly ai: AiAnalysisClient,
   ) {}
 
   private feeds(): string[] {
@@ -59,6 +63,15 @@ export class CollectorService {
     const feeds = this.feeds();
     let fetched = 0;
     let stored = 0;
+    let analyzedByAi = 0;
+    let analyzedByFallback = 0;
+
+    // One health check per run: if the AI service is down we skip it entirely
+    // and use the v1 fallback, instead of timing out on every single article.
+    const aiAvailable = await this.ai.ping();
+    if (this.ai.isEnabled() && !aiAvailable) {
+      this.logger.warn("AI service unavailable; using v1 fallback for this run");
+    }
 
     for (const url of feeds) {
       try {
@@ -67,8 +80,10 @@ export class CollectorService {
         for (const item of feed.items) {
           if (!item.link || !item.title) continue;
           fetched += 1;
-          const created = await this.storeItem(sourceName, item);
-          if (created) stored += 1;
+          const result = await this.storeItem(sourceName, item, aiAvailable);
+          if (result.created) stored += 1;
+          if (result.usedAi) analyzedByAi += 1;
+          else analyzedByFallback += 1;
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : "unknown error";
@@ -78,28 +93,33 @@ export class CollectorService {
 
     await this.snapshotAllSymbols();
     this.logger.log(
-      `Collection complete: ${stored} new of ${fetched} fetched across ${feeds.length} feed(s)`,
+      `Collection complete: ${stored} new of ${fetched} fetched across ${feeds.length} feed(s) ` +
+        `(AI: ${analyzedByAi}, fallback: ${analyzedByFallback})`,
     );
-    return { feeds: feeds.length, fetched, stored };
+    return { feeds: feeds.length, fetched, stored, analyzedByAi, analyzedByFallback };
   }
 
-  /** Analyse and upsert one article. Returns true if it was newly created. */
+  /**
+   * Analyse one article (AI service first, v1 heuristic as fallback) and upsert.
+   * Returns whether it was newly created and which analyser produced the result.
+   */
   private async storeItem(
     source: string,
     item: Parser.Item,
-  ): Promise<boolean> {
+    aiAvailable: boolean,
+  ): Promise<{ created: boolean; usedAi: boolean }> {
     const title = item.title as string;
     const url = item.link as string;
     const summary = item.contentSnippet ?? null;
     const text = `${title} ${summary ?? ""}`;
+    const publishedAt = item.isoDate ? new Date(item.isoDate) : new Date();
 
-    const symbols = detectSymbols(text);
-    const sentiment = classifySentiment(text);
-    const impactScore = scoreImpact(text);
-    const impact = impactBucket(impactScore);
-    const publishedAt = item.isoDate
-      ? new Date(item.isoDate)
-      : new Date();
+    // Prefer the AI service's real analysis; fall back to the local v1 heuristic.
+    const ai = aiAvailable ? await this.ai.analyzeArticle(title, summary) : null;
+    const usedAi = ai !== null;
+    const analysis: StoredAnalysis = ai
+      ? mapAiResponse(ai)
+      : this.fallbackAnalysis(text);
 
     const existing = await this.prisma.newsEvent.findUnique({
       where: { url },
@@ -108,21 +128,37 @@ export class CollectorService {
 
     await this.prisma.newsEvent.upsert({
       where: { url },
-      update: { symbols, sentiment, impact, impactScore },
+      update: {
+        symbols: analysis.symbols,
+        sentiment: analysis.sentiment,
+        impact: analysis.impact,
+        impactScore: analysis.impactScore,
+      },
       create: {
         title,
         summary,
         source,
         url,
-        symbols,
-        sentiment,
-        impact,
-        impactScore,
+        symbols: analysis.symbols,
+        sentiment: analysis.sentiment,
+        impact: analysis.impact,
+        impactScore: analysis.impactScore,
         publishedAt,
       },
     });
 
-    return existing === null;
+    return { created: existing === null, usedAi };
+  }
+
+  /** V1 keyword analysis, used when the AI service is unavailable. */
+  private fallbackAnalysis(text: string): StoredAnalysis {
+    const impactScore = scoreImpact(text);
+    return {
+      symbols: detectSymbols(text),
+      sentiment: classifySentiment(text),
+      impact: impactBucket(impactScore),
+      impactScore,
+    };
   }
 
   /** Write a fresh sentiment snapshot for every coin we track. */

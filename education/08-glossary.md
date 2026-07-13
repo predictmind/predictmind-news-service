@@ -1,4 +1,4 @@
-# 7. Glossary (the dictionary)
+# 8. Glossary (the dictionary)
 
 News-specific words used in these notes. General coding words (server, API,
 database, Prisma, module, controller, service, DTO, decorator, async/await, Docker,
@@ -36,5 +36,13 @@ glossaries:
 | **Decimal** | An exact decimal number type (used for percentages). |
 | **Fault-tolerant** | If one feed fails, the rest still work. |
 | **Fallback** | The backup used when the preferred option is unavailable (v1 heuristic when the AI service is absent). |
+| **east-west call** | One service calling another service directly (vs a user coming in through the gateway = north-south). |
+| **fetch** | The built-in way to make an HTTP request from Node. |
+| **Timeout** | Giving up on a slow call after a set time (3s for analyze, 2s for ping). |
+| **AbortController** | The tool used to cancel a `fetch` when the timeout fires. |
+| **ping / health check** | A quick "are you alive?" call before relying on a service. |
+| **Circuit breaker** | Noticing a dependency is down and stopping calls to it (our once-per-run check). |
+| **Graceful fallback** | Keep working (with a backup) when a dependency fails. |
+| **Happy / unhappy path** | The case where things work / where a dependency is down. Test both. |
 
 Back to the [index](README.md).

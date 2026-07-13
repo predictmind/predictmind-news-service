@@ -42,6 +42,7 @@ what **other options** we could have picked.
 | 4 | [04-collecting-news.md](04-collecting-news.md) | Fetching RSS feeds, avoiding duplicates, and the timer |
 | 5 | [05-serving-endpoints.md](05-serving-endpoints.md) | The API: listing, per-coin, sentiment, and a routing gotcha |
 | 6 | [06-running-and-testing.md](06-running-and-testing.md) | Running it in Docker and the real end-to-end test |
-| 7 | [07-glossary.md](07-glossary.md) | Dictionary of every news-specific word |
+| 7 | [07-ai-integration.md](07-ai-integration.md) | Calling the AI service for real sentiment, with a safe v1 fallback |
+| 8 | [08-glossary.md](08-glossary.md) | Dictionary of every news-specific word |
 
 Start with [01-overview.md](01-overview.md). 🚀
