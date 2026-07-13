@@ -1,0 +1,68 @@
+// PredictMind news service schema.
+// PostgreSQL via the portable DATABASE_URL contract, in this service's own
+// "news" schema. Following the microservices rule "each service owns its data",
+// we store the coin *symbol* (a string) rather than a foreign key to the coins
+// table, which lives in the market service's schema — services never share
+// tables or cross-schema foreign keys.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// FR-010: news sentiment is one of three classes.
+enum NewsSentiment {
+  POSITIVE
+  NEGATIVE
+  NEUTRAL
+}
+
+// FR-011: news impact severity.
+enum NewsImpact {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// One collected news article. `url` is unique so re-running collection does not
+// create duplicates (an "upsert" key, like the market service's candle key).
+model NewsEvent {
+  id          String        @id @default(uuid()) @db.Uuid
+  title       String
+  summary     String?
+  source      String
+  url         String        @unique
+  // Coin symbols mentioned in the article (e.g. ["BTC","ETH"]). Postgres text
+  // array — lets GET /news/:symbol filter without a cross-service join.
+  symbols     String[]
+  sentiment   NewsSentiment @default(NEUTRAL)
+  impact      NewsImpact    @default(LOW)
+  impactScore Int           @default(0)
+  publishedAt DateTime
+  createdAt   DateTime      @default(now())
+
+  @@index([publishedAt])
+  @@index([sentiment])
+  @@map("news_events")
+}
+
+// A snapshot of aggregated sentiment for one coin at one moment, written when
+// collection runs. Keeps history so charts can show sentiment over time.
+model SentimentScore {
+  id              String   @id @default(uuid()) @db.Uuid
+  coinSymbol      String
+  source          String   @default("news")
+  bullishPercent  Decimal  @db.Decimal(5, 2)
+  bearishPercent  Decimal  @db.Decimal(5, 2)
+  neutralPercent  Decimal  @db.Decimal(5, 2)
+  confidenceScore Decimal  @db.Decimal(5, 2)
+  createdAt       DateTime @default(now())
+
+  @@index([coinSymbol, createdAt])
+  @@map("sentiment_scores")
+}
