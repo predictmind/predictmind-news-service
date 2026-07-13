@@ -5,7 +5,7 @@ database, Prisma, module, controller, service, DTO, decorator, async/await, Dock
 port, CI, upsert, cron, idempotent...) are defined in the auth and market service
 glossaries:
 - [auth glossary](../../predictmind-auth-service/education/09-glossary.md)
-- [market glossary](../../predictmind-market-service/education/07-glossary.md)
+- [market glossary](../../predictmind-market-service/education/08-glossary.md)
 
 | Word | Simple meaning |
 | --- | --- |
